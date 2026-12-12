@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لوحة المورد / العامل | ANAQA-DZ</title>
+  <link rel="icon" href="assets/anaqa-logo.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/anaqa-logo.png" alt="ANAQA-DZ">
+        <span>ANAQA-DZ</span>
+      </a>
+      <nav class="nav-links">
+        <span id="userLabel" class="muted" style="color:#c4b5a0"></span>
+        <button id="logoutBtn" class="secondary">خروج</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="dash-layout">
+    <aside class="sidebar">
+      <div class="logo-area">
+        <img src="assets/anaqa-logo.png" alt="">
+        <div>
+          <div style="font-weight:800;color:var(--gold-light)" id="sideName">لوحة العمل</div>
+          <div class="muted" style="font-size:0.75rem;color:#a89880" id="sideRole">—</div>
+        </div>
+      </div>
+      <nav id="sideNav">
+        <a href="#" data-view="orders" class="active">📦 الطلبات</a>
+        <a href="#" data-view="settings">⚙️ الإعدادات</a>
+      </nav>
+    </aside>
+
+    <div class="dash-content">
+      <!-- ORDERS -->
+      <section id="view-orders" class="view">
+        <h1>الطلبات</h1>
+        <div class="stats-grid" style="margin-bottom:20px">
+          <div class="stat-card"><div class="label">جديدة</div><div class="value" id="cPending">0</div></div>
+          <div class="stat-card"><div class="label">مؤكدة</div><div class="value" id="cConfirmed">0</div></div>
+          <div class="stat-card"><div class="label">تم الشحن</div><div class="value" id="cShipped">0</div></div>
+          <div class="stat-card"><div class="label">تم التسليم</div><div class="value" id="cDelivered">0</div></div>
+        </div>
+        <div class="filters">
+          <input type="search" id="search" placeholder="بحث بالاسم أو الولاية أو البلدية…">
+          <select id="statusFilter">
+            <option value="all">كل الحالات</option>
+            <option value="pending">جديدة</option>
+            <option value="confirmed">مؤكدة</option>
+            <option value="preparing">قيد التحضير</option>
+            <option value="shipped">تم الشحن</option>
+            <option value="delivered">تم التسليم</option>
+            <option value="cancelled">ملغاة</option>
+          </select>
+          <button class="btn secondary" id="exportCsv">تصدير CSV</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>رقم الطلب</th><th>الزبون</th><th>الهاتف</th><th>الولاية</th><th>البلدية</th>
+            <th>المنتج</th><th>الكمية</th><th>الإجمالي</th><th>الحالة</th><th>تحديث</th>
+          </tr></thead>
+          <tbody id="ordersTable"></tbody>
+        </table></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="view-settings" class="view hidden">
+        <h1>الإعدادات</h1>
+        <div class="panel" style="max-width:560px;margin-bottom:24px">
+          <h2>معلومات الحساب</h2>
+          <form id="profileForm" class="form">
+            <label>الاسم<input name="name" id="profileName"></label>
+            <label>البريد (للقراءة فقط)<input id="profileEmail" disabled></label>
+            <label>الهاتف<input name="phone" id="profilePhone"></label>
+            <button type="submit">حفظ المعلومات</button>
+            <p id="profileMsg" class="muted"></p>
+          </form>
+        </div>
+        <div class="panel" id="feesPanel" style="max-width:640px">
+          <h2>رسوم التوصيل حسب الولاية</h2>
+          <p class="muted" style="margin-bottom:12px">هذه الرسوم خاصة بحسابك فقط. لا يمكنك تعديل رسوم مورد آخر.</p>
+          <div id="feesList" class="form" style="max-height:400px;overflow-y:auto"></div>
+          <button class="btn" id="saveFeesBtn" style="margin-top:16px">حفظ رسوم التوصيل</button>
+          <p id="feesMsg" class="muted"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    import { auth, db } from './js/firebase-config.js';
+    import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+    import {
+      doc, getDoc, collection, getDocs, updateDoc, query, where, serverTimestamp
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import {
+      esc, formatPrice, formatDate, ORDER_STATUSES, showToast, setLoading, WILAYAS
+    } from './js/utils.js';
+
+    let currentUser = null;
+    let userRole = null;
+    let myOrders = [];
+    let supplierData = null;
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        location.href = 'login.html';
+        return;
+      }
+      try {
+        const uSnap = await getDoc(doc(db, 'users', user.uid));
+        if (!uSnap.exists() || !uSnap.data().active) {
+          await signOut(auth);
+          location.href = 'login.html';
+          return;
+        }
+        userRole = uSnap.data().role;
+        if (userRole !== 'supplier' && userRole !== 'worker') {
+          location.href = userRole === 'admin' ? 'admin.html' : 'login.html';
+          return;
+        }
+        currentUser = user;
+        document.getElementById('userLabel').textContent = user.email;
+        document.getElementById('sideRole').textContent = userRole === 'supplier' ? 'مورد' : 'عامل';
+        document.getElementById('profileEmail').value = user.email || '';
+
+        // Load supplier profile
+        const sSnap = await getDoc(doc(db, 'suppliers', user.uid));
+        if (sSnap.exists()) {
+          supplierData = { id: sSnap.id, ...sSnap.data() };
+          document.getElementById('sideName').textContent = supplierData.name || 'لوحة العمل';
+          document.getElementById('profileName').value = supplierData.name || '';
+          document.getElementById('profilePhone').value = supplierData.phone || '';
+        } else {
+          document.getElementById('feesPanel').classList.add('hidden');
+        }
+
+        await loadOrders();
+        renderFees();
+      } catch (e) {
+        console.error(e);
+        location.href = 'login.html';
+      }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', () => signOut(auth));
+
+    document.getElementById('sideNav').addEventListener('click', (e) => {
+      const a = e.target.closest('[data-view]');
+      if (!a) return;
+      e.preventDefault();
+      document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+      document.getElementById('view-' + a.dataset.view).classList.remove('hidden');
+      document.querySelectorAll('#sideNav a').forEach(x => x.classList.toggle('active', x === a));
+    });
+
+    async function loadOrders() {
+      // Suppliers see only their orders; workers see all (or filtered by assignment if needed)
+      let snap;
+      if (userRole === 'supplier') {
+        snap = await getDocs(query(collection(db, 'orders'), where('supplierId', '==', currentUser.uid)));
+      } else {
+        // worker: see all orders (admin can restrict later via rules)
+        snap = await getDocs(collection(db, 'orders'));
+      }
+      myOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      myOrders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      renderOrders();
+      updateCounters();
+    }
+
+    function updateCounters() {
+      document.getElementById('cPending').textContent = myOrders.filter(o => o.status === 'pending').length;
+      document.getElementById('cConfirmed').textContent = myOrders.filter(o => o.status === 'confirmed').length;
+      document.getElementById('cShipped').textContent = myOrders.filter(o => o.status === 'shipped').length;
+      document.getElementById('cDelivered').textContent = myOrders.filter(o => o.status === 'delivered').length;
+    }
+
+    function renderOrders() {
+      const q = (document.getElementById('search').value || '').toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+      let list = [...myOrders];
+      if (status !== 'all') list = list.filter(o => o.status === status);
+      if (q) list = list.filter(o =>
+        (o.customerName || '').toLowerCase().includes(q) ||
+        (o.wilaya || '').toLowerCase().includes(q) ||
+        (o.commune || '').toLowerCase().includes(q) ||
+        (o.orderNumber || '').toLowerCase().includes(q)
+      );
+
+      // Allowed status transitions for supplier/worker
+      const allowed = ['pending', 'confirmed', 'preparing', 'shipped', 'delivered'];
+
+      document.getElementById('ordersTable').innerHTML = list.map(o => {
+        const st = ORDER_STATUSES[o.status] || { ar: o.status, color: '#999' };
+        return `<tr>
+          <td>${esc(o.orderNumber || o.id.slice(0, 8))}</td>
+          <td>${esc(o.customerName)}</td>
+          <td>${esc(o.customerPhone)}</td>
+          <td>${esc(o.wilaya || '—')}</td>
+          <td>${esc(o.commune || '—')}</td>
+          <td>${esc(o.productName || o.productId)}</td>
+          <td>${o.quantity || 1}</td>
+          <td>${formatPrice(o.totalPrice)}</td>
+          <td><span class="badge" style="background:${st.color}">${st.ar}</span></td>
+          <td>
+            <select data-id="${o.id}" style="padding:4px 8px;border-radius:6px;max-width:130px">
+              ${allowed.map(k => {
+                const v = ORDER_STATUSES[k];
+                return `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v.ar}</option>`;
+              }).join('')}
+            </select>
+          </td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="10">لا توجد طلبات</td></tr>';
+    }
+
+    document.getElementById('search').addEventListener('input', renderOrders);
+    document.getElementById('statusFilter').addEventListener('change', renderOrders);
+
+    document.getElementById('ordersTable').addEventListener('change', async (e) => {
+      const id = e.target.dataset.id;
+      if (!id) return;
+      const status = e.target.value;
+      try {
+        await updateDoc(doc(db, 'orders', id), { status, updatedAt: serverTimestamp() });
+        const o = myOrders.find(x => x.id === id);
+        if (o) o.status = status;
+        updateCounters();
+        renderOrders();
+        showToast('تم تحديث الحالة', 'success');
+      } catch (err) {
+        showToast('فشل التحديث: ' + err.message, 'error');
+      }
+    });
+
+    // Export CSV
+    document.getElementById('exportCsv').addEventListener('click', () => {
+      const status = document.getElementById('statusFilter').value;
+      let list = status === 'all' ? myOrders : myOrders.filter(o => o.status === status);
+      const header = ['رقم الطلب', 'الزبون', 'الهاتف', 'الولاية', 'البلدية', 'المنتج', 'الكمية', 'الإجمالي', 'الحالة'];
+      const rows = list.map(o => [
+        o.orderNumber || '', o.customerName || '', o.customerPhone || '',
+        o.wilaya || '', o.commune || '', o.productName || '',
+        o.quantity || 1, o.totalPrice || 0,
+        (ORDER_STATUSES[o.status] || {}).ar || o.status
+      ]);
+      const csv = '\uFEFF' + [header, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ANAQA-DZ-orders-${status}-${Date.now()}.csv`;
+      a.click();
+      showToast('تم التصدير', 'success');
+    });
+
+    // Profile
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!supplierData) {
+        showToast('لا يوجد ملف مورد مرتبط', 'error');
+        return;
+      }
+      const name = document.getElementById('profileName').value.trim();
+      const phone = document.getElementById('profilePhone').value.trim();
+      try {
+        await updateDoc(doc(db, 'suppliers', currentUser.uid), { name, phone: phone || null });
+        document.getElementById('sideName').textContent = name;
+        document.getElementById('profileMsg').textContent = 'تم الحفظ.';
+        document.getElementById('profileMsg').className = 'notice success';
+        showToast('تم تحديث المعلومات', 'success');
+      } catch (err) {
+        document.getElementById('profileMsg').textContent = 'فشل: ' + err.message;
+        document.getElementById('profileMsg').className = 'notice error';
+      }
+    });
+
+    // Delivery fees
+    function renderFees() {
+      const fees = (supplierData && supplierData.deliveryFees) || {};
+      const box = document.getElementById('feesList');
+      box.innerHTML = WILAYAS.map(w => `
+        <label style="display:grid;grid-template-columns:1fr 120px;gap:10px;align-items:center">
+          <span>${esc(w)}</span>
+          <input type="number" min="0" step="50" data-wilaya="${esc(w)}" value="${fees[w] != null ? fees[w] : ''}" placeholder="دج">
+        </label>
+      `).join('');
+    }
+
+    document.getElementById('saveFeesBtn').addEventListener('click', async () => {
+      if (!supplierData || userRole !== 'supplier') {
+        showToast('فقط المورد يمكنه تعديل رسوم التوصيل الخاصة به', 'error');
+        return;
+      }
+      const btn = document.getElementById('saveFeesBtn');
+      setLoading(btn, true);
+      try {
+        const fees = {};
+        document.querySelectorAll('#feesList input[data-wilaya]').forEach(inp => {
+          const v = inp.value.trim();
+          if (v !== '' && !isNaN(Number(v))) fees[inp.dataset.wilaya] = Number(v);
+        });
+        await updateDoc(doc(db, 'suppliers', currentUser.uid), { deliveryFees: fees });
+        supplierData.deliveryFees = fees;
+        showToast('تم حفظ رسوم التوصيل', 'success');
+        document.getElementById('feesMsg').textContent = 'تم الحفظ بنجاح.';
+        document.getElementById('feesMsg').className = 'notice success';
+      } catch (err) {
+        showToast('فشل: ' + err.message, 'error');
+      } finally {
+        setLoading(btn, false);
+      }
+    });
+  </script>
+</body>
+</html>
