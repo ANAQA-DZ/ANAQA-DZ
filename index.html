@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ANAQA-DZ | أناقة جزائرية</title><link rel="stylesheet" href="css/style.css"></head>
+<body><header><a class="brand" href="index.html">ANAQA-DZ</a><nav><a href="index.html">الرئيسية</a><a href="login.html">دخول المورد</a><a href="admin.html">الإدارة</a></nav></header>
+<main><section class="hero"><h1>أناقة تليق بك</h1><p>اكتشف تشكيلتنا المختارة من الأزياء الجزائرية. اطلب بسهولة، وسيتواصل معك فريقنا لتأكيد الطلب.</p></section>
+<div class="section-title"><h2>تشكيلة الأزياء</h2><span class="muted" id="count">جارٍ تحميل المنتجات…</span></div><div id="products" class="grid"></div><p id="message" class="notice">جارٍ الاتصال بالمتجر…</p></main><footer>ANAQA-DZ · أناقة جزائرية</footer>
+<script type="module">
+import {db} from './js/firebase-config.js';
+import {collection,getDocs,query,where,orderBy} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+const box=document.getElementById('products'),msg=document.getElementById('message');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+try{
+ const snap=await getDocs(query(collection(db,'products'),where('active','==',true)));
+ box.innerHTML=snap.docs.map(d=>{const p=d.data();return `<article class="card"><img class="product-image" src="${esc(p.imageUrl||'https://placehold.co/600x700?text=ANAQA-DZ')}" alt=""><h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||'')}</p><div class="row"><span class="price">${Number(p.price||0).toLocaleString('fr-DZ')} دج</span><a class="btn" href="product.html?id=${encodeURIComponent(d.id)}">التفاصيل والطلب</a></div></article>`}).join('');
+ document.getElementById('count').textContent=`${snap.size} منتج`;
+ msg.textContent=snap.empty?'لا توجد منتجات منشورة حالياً.':'';
+ if(snap.empty)msg.classList.remove('hidden');else msg.classList.add('hidden');
+}catch(e){msg.textContent='تعذر تحميل المنتجات. تحقق من إعدادات Firebase وقواعد Firestore.';msg.classList.add('error');console.error(e)}
+</script></body></html>
