@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>تفاصيل المنتج | ANAQA-DZ</title>
+  <link rel="icon" href="assets/anaqa-logo.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <div class="brand-text"><strong>ANAQA-DZ</strong><span>أناقة جزائرية</span></div>
+        <img src="assets/anaqa-logo.png" alt="ANAQA-DZ">
+      </a>
+      <nav class="nav-links">
+        <a href="login.html">دخول المورد</a>
+        <a href="index.html">المتجر</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div id="view">
+      <div class="notice">جارٍ تحميل المنتج…</div>
+    </div>
+  </main>
+
+  <footer class="site-footer">ANAQA-DZ · أناقة جزائرية</footer>
+
+  <script type="module">
+    import { db } from './js/firebase-config.js';
+    import { doc, getDoc, collection, addDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import { esc, formatPrice, generateOrderNumber, WILAYAS, showToast, setLoading } from './js/utils.js';
+
+    const id = new URLSearchParams(location.search).get('id');
+    const root = document.getElementById('view');
+
+    if (!id) {
+      root.innerHTML = '<div class="notice error">معرّف المنتج غير موجود.</div>';
+    } else {
+      loadProduct();
+    }
+
+    async function loadProduct() {
+      try {
+        const snap = await getDoc(doc(db, 'products', id));
+        if (!snap.exists() || !snap.data().active) {
+          root.innerHTML = '<div class="notice error">المنتج غير متاح حالياً.</div>';
+          return;
+        }
+        const p = { id: snap.id, ...snap.data() };
+        // Load supplier for delivery fees
+        let deliveryFees = {};
+        if (p.supplierId) {
+          try {
+            const sSnap = await getDoc(doc(db, 'suppliers', p.supplierId));
+            if (sSnap.exists()) deliveryFees = sSnap.data().deliveryFees || {};
+          } catch (_) {}
+        }
+        render(p, deliveryFees);
+      } catch (e) {
+        console.error(e);
+        root.innerHTML = '<div class="notice error">تعذر تحميل المنتج. تحقق من الاتصال.</div>';
+      }
+    }
+
+    function render(p, deliveryFees) {
+      const sizes = Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['واحد'];
+      const colors = Array.isArray(p.colors) && p.colors.length ? p.colors : ['افتراضي'];
+      const stock = p.stock != null ? Number(p.stock) : 99;
+
+      root.innerHTML = `
+        <div class="product-detail">
+          <div class="gallery">
+            <img src="${esc(p.imageUrl || 'https://placehold.co/600x800/f0e8dc/8b6914?text=ANAQA-DZ')}"
+                 alt="${esc(p.name)}"
+                 onerror="this.src='https://placehold.co/600x800/f0e8dc/8b6914?text=ANAQA-DZ'">
+          </div>
+          <div class="info">
+            <h1>${esc(p.name)}</h1>
+            <p class="muted">${esc(p.description || '')}</p>
+            <div class="price-big">${formatPrice(p.price)}</div>
+            ${p.category ? `<span class="badge" style="background:var(--gold-dark)">${esc(p.category)}</span>` : ''}
+
+            <div class="order-form">
+              <h3>اطلب الآن</h3>
+              <form id="orderForm" class="form">
+                <label>الاسم الكامل *
+                  <input name="customerName" required maxlength="100" placeholder="الاسم واللقب">
+                </label>
+                <label>رقم الهاتف *
+                  <input name="customerPhone" required maxlength="20" inputmode="tel" placeholder="05xxxxxxxx">
+                </label>
+                <label>رقم هاتف ثانوي (اختياري)
+                  <input name="customerPhone2" maxlength="20" inputmode="tel" placeholder="اختياري">
+                </label>
+                <label>الولاية *
+                  <select name="wilaya" id="wilayaSelect" required>
+                    <option value="">اختر الولاية</option>
+                    ${WILAYAS.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('')}
+                  </select>
+                </label>
+                <label>البلدية *
+                  <input name="commune" required maxlength="80" placeholder="البلدية">
+                </label>
+                <label>العنوان التفصيلي *
+                  <textarea name="customerAddress" required maxlength="300" placeholder="الحي، الشارع، رقم المنزل..."></textarea>
+                </label>
+                <label>ملاحظة (اختياري)
+                  <textarea name="notes" maxlength="200" placeholder="أي ملاحظات إضافية"></textarea>
+                </label>
+
+                <label>المقاس *
+                  <div class="chips" id="sizeChips">
+                    ${sizes.map((s, i) => `<button type="button" class="chip ${i===0?'active':''}" data-value="${esc(s)}">${esc(s)}</button>`).join('')}
+                  </div>
+                  <input type="hidden" name="size" id="sizeInput" value="${esc(sizes[0])}">
+                </label>
+
+                <label>اللون *
+                  <div class="chips" id="colorChips">
+                    ${colors.map((c, i) => `<button type="button" class="chip ${i===0?'active':''}" data-value="${esc(c)}">${esc(c)}</button>`).join('')}
+                  </div>
+                  <input type="hidden" name="color" id="colorInput" value="${esc(colors[0])}">
+                </label>
+
+                <label>الكمية * <span class="hint">(المتاح: ${stock})</span>
+                  <input name="quantity" type="number" min="1" max="${Math.min(10, stock)}" value="1" required>
+                </label>
+
+                <div class="total-box">
+                  <div>
+                    <div class="muted" style="color:#c4b5a0;font-size:0.85rem">الإجمالي (منتج + توصيل)</div>
+                    <div id="shippingHint" class="muted" style="color:#a89880;font-size:0.8rem"></div>
+                  </div>
+                  <div class="amount" id="totalDisplay">${formatPrice(p.price)}</div>
+                </div>
+
+                <button type="submit" class="btn" id="submitBtn" style="width:100%;padding:16px;font-size:1.05rem">
+                  تأكيد الطلب
+                </button>
+                <p id="formMsg" class="muted"></p>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Chip handlers
+      document.getElementById('sizeChips').addEventListener('click', e => {
+        const chip = e.target.closest('.chip');
+        if (!chip) return;
+        document.querySelectorAll('#sizeChips .chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        document.getElementById('sizeInput').value = chip.dataset.value;
+      });
+      document.getElementById('colorChips').addEventListener('click', e => {
+        const chip = e.target.closest('.chip');
+        if (!chip) return;
+        document.querySelectorAll('#colorChips .chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        document.getElementById('colorInput').value = chip.dataset.value;
+      });
+
+      const qtyInput = document.querySelector('[name="quantity"]');
+      const wilayaSelect = document.getElementById('wilayaSelect');
+
+      function calcTotal() {
+        const qty = Math.max(1, Math.round(Number(qtyInput.value) || 1));
+        const unit = Math.round(Number(p.price) || 0);
+        const productTotal = unit * qty;
+        const wilaya = wilayaSelect.value;
+        let shipping = 0;
+        if (wilaya && deliveryFees[wilaya] != null) {
+          shipping = Math.round(Number(deliveryFees[wilaya]) || 0);
+        } else if (wilaya) {
+          shipping = 600;
+        }
+        const total = productTotal + shipping;
+        document.getElementById('totalDisplay').textContent = formatPrice(total);
+        document.getElementById('shippingHint').textContent =
+          wilaya ? `رسوم التوصيل: ${formatPrice(shipping)}` : 'اختر الولاية لحساب رسوم التوصيل';
+        return { productTotal, shipping, total, qty };
+      }
+
+      qtyInput.addEventListener('input', calcTotal);
+      wilayaSelect.addEventListener('change', calcTotal);
+      calcTotal();
+
+      document.getElementById('orderForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = document.getElementById('submitBtn');
+        const formMsg = document.getElementById('formMsg');
+        formMsg.textContent = '';
+        formMsg.className = 'muted';
+
+        const fd = new FormData(ev.target);
+        const name = String(fd.get('customerName') || '').trim();
+        const phone = String(fd.get('customerPhone') || '').trim();
+        const phone2 = String(fd.get('customerPhone2') || '').trim();
+        const wilaya = String(fd.get('wilaya') || '').trim();
+        const commune = String(fd.get('commune') || '').trim();
+        const address = String(fd.get('customerAddress') || '').trim();
+        const notes = String(fd.get('notes') || '').trim();
+        const size = String(fd.get('size') || '').trim();
+        const color = String(fd.get('color') || '').trim();
+        const { productTotal, shipping, total, qty } = calcTotal();
+
+        if (name.length < 2) {
+          formMsg.textContent = 'الاسم قصير جداً.';
+          formMsg.className = 'notice error';
+          return;
+        }
+        if (phone.length < 8) {
+          formMsg.textContent = 'رقم الهاتف غير صالح.';
+          formMsg.className = 'notice error';
+          return;
+        }
+        if (!wilaya || !commune || !address) {
+          formMsg.textContent = 'يرجى تعبئة الولاية والبلدية والعنوان.';
+          formMsg.className = 'notice error';
+          return;
+        }
+        if (qty < 1 || qty > Math.min(10, stock)) {
+          formMsg.textContent = 'الكمية غير متاحة.';
+          formMsg.className = 'notice error';
+          return;
+        }
+
+        if (!p.supplierId) {
+          formMsg.textContent = 'هذا المنتج غير مرتبط بمورد. تواصل مع الإدارة.';
+          formMsg.className = 'notice error';
+          return;
+        }
+
+        setLoading(btn, true);
+        try {
+          const orderNumber = generateOrderNumber();
+          // أعداد صحيحة فقط — قواعد Firestore ترفض float أحياناً
+          const unitPrice = Math.round(Number(p.price) || 0);
+          const q = Math.max(1, Math.round(Number(qty) || 1));
+          const ship = Math.max(0, Math.round(Number(shipping) || 0));
+          const fullAddress = [wilaya, commune, address].filter(Boolean).join(' — ');
+
+          const orderData = {
+            orderNumber,
+            customerName: name,
+            customerPhone: phone,
+            customerPhone2: phone2 || '',
+            wilaya,
+            commune,
+            customerAddress: fullAddress,
+            notes: notes || '',
+            size: size || 'واحد',
+            color: color || 'افتراضي',
+            productId: p.id,
+            productName: String(p.name || ''),
+            supplierId: String(p.supplierId),
+            quantity: q,
+            productPrice: unitPrice,
+            shippingFee: ship,
+            totalPrice: unitPrice * q + ship,
+            status: 'pending',
+            createdAt: serverTimestamp()
+          };
+
+          await addDoc(collection(db, 'orders'), orderData);
+
+          // Success only after confirmed write
+          root.innerHTML = `
+            <div class="panel success-screen">
+              <div class="icon">✓</div>
+              <h2>شكراً لك، ${esc(name)}!</h2>
+              <p>تم تسجيل طلبك بنجاح برقم <strong>${esc(orderNumber)}</strong>.</p>
+              <p class="muted" style="margin:16px 0">سيتصل بك فريق ANAQA-DZ في أقرب وقت لتأكيد الطلب.</p>
+              <p>الإجمالي: <strong>${formatPrice(total)}</strong></p>
+              <a href="index.html" class="btn" style="margin-top:24px">العودة للمتجر</a>
+            </div>
+          `;
+          showToast('تم تسجيل الطلب بنجاح', 'success');
+        } catch (e) {
+          console.error(e);
+          const code = e.code || '';
+          let hint = e.message || String(e);
+          if (code === 'permission-denied' || /permission/i.test(hint)) {
+            hint = 'مرفوض من قواعد Firestore. انشر ملف firestore.rules المحدّث من الحزمة، وتأكد أن سعر المنتج رقم صحيح وأن المورد مرتبط بالمنتج.';
+          } else if (code === 'unavailable' || /network|offline/i.test(hint)) {
+            hint = 'مشكلة في الاتصال. تحقق من الإنترنت وحاول مرة أخرى.';
+          }
+          formMsg.textContent = 'تعذر حفظ الطلب: ' + hint;
+          formMsg.className = 'notice error';
+          showToast('فشل تسجيل الطلب', 'error');
+        } finally {
+          setLoading(btn, false);
+        }
+      });
+    }
+  </script>
+</body>
+</html>

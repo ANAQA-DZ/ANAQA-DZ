@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ANAQA-DZ | أناقة جزائرية</title>
+  <meta name="description" content="أناقة جزائرية — متجر أزياء فاخرة. توصيل سريع لـ 58 ولاية · الدفع عند الاستلام.">
+  <link rel="icon" href="assets/anaqa-logo.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <nav class="nav-links">
+        <a href="login.html">دخول المورد</a>
+        <a href="admin.html">دخول الإدارة</a>
+      </nav>
+      <a class="brand" href="index.html">
+        <div class="brand-text">
+          <strong>ANAQA-DZ</strong>
+          <span>أناقة جزائرية</span>
+        </div>
+        <img src="assets/anaqa-logo.png" alt="ANAQA-DZ">
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>أناقة <span class="gold">جزائرية</span> تليق بك</h1>
+      <p>تشكيلة مختارة من الأزياء الفاخرة — توصيل سريع لـ 58 ولاية · الدفع عند الاستلام · معاينة قبل الدفع</p>
+      <div class="hero-badges">
+        <span class="hero-badge">الدفع عند الاستلام 💵</span>
+        <span class="hero-badge">توصيل لكل الولايات 🚚</span>
+        <span class="hero-badge">ضمان الجودة 🛡️</span>
+      </div>
+    </section>
+
+    <section class="products-section">
+      <div class="section-title">
+        <h2>منتجاتنا <span class="gold">المميزة</span></h2>
+        <span class="count" id="count">جارٍ التحميل…</span>
+      </div>
+
+      <div class="categories" id="categories">
+        <button type="button" class="cat-chip active" data-cat="all">الكل</button>
+      </div>
+
+      <div id="products" class="grid"></div>
+      <div id="message" class="notice hidden"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <img src="assets/anaqa-logo.png" alt="">
+    <div>ANAQA-DZ · أناقة جزائرية</div>
+    <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
+      <a href="login.html" class="btn secondary" style="padding:8px 16px;font-size:0.85rem">دخول المورد / العامل</a>
+      <a href="admin.html" class="btn secondary" style="padding:8px 16px;font-size:0.85rem">دخول الإدارة</a>
+    </div>
+    <div class="muted" style="margin-top:10px;">© 2026 جميع الحقوق محفوظة</div>
+  </footer>
+
+  <script type="module">
+    import { db } from './js/firebase-config.js';
+    import { collection, getDocs, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import { esc, formatPrice } from './js/utils.js';
+
+    let allProducts = [];
+
+    function priceBlock(p) {
+      const price = Number(p.price) || 0;
+      const old = p.oldPrice != null ? Number(p.oldPrice) : null;
+      if (old && old > price) {
+        const disc = Math.round((1 - price / old) * 100);
+        return `<div class="price-row">
+          <span class="price">${formatPrice(price)}</span>
+          <span class="price-old">${formatPrice(old)}</span>
+          <span class="discount-badge">-${disc}%</span>
+        </div>`;
+      }
+      return `<div class="price-row"><span class="price">${formatPrice(price)}</span></div>`;
+    }
+
+    function renderProducts(list) {
+      const box = document.getElementById('products');
+      const msg = document.getElementById('message');
+      if (!list.length) {
+        box.innerHTML = '';
+        msg.textContent = 'لا توجد منتجات منشورة حالياً.';
+        msg.className = 'notice';
+        msg.classList.remove('hidden');
+        document.getElementById('count').textContent = '0 منتج';
+        return;
+      }
+      msg.classList.add('hidden');
+      document.getElementById('count').textContent = list.length + ' منتج';
+      box.innerHTML = list.map(p => `
+        <article class="product-card">
+          <a href="product.html?id=${encodeURIComponent(p.id)}" class="img-wrap">
+            <img src="${esc(p.imageUrl || 'https://placehold.co/600x800/eef0f4/8b6914?text=ANAQA-DZ')}"
+                 alt="${esc(p.name)}" loading="lazy"
+                 onerror="this.src='https://placehold.co/600x800/eef0f4/8b6914?text=ANAQA-DZ'">
+          </a>
+          <div class="body">
+            <h3>${esc(p.name)}</h3>
+            ${priceBlock(p)}
+            <a class="btn" href="product.html?id=${encodeURIComponent(p.id)}">اطلب الآن</a>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function buildCategories(products) {
+      const cats = new Set();
+      products.forEach(p => { if (p.category) cats.add(p.category); });
+      const container = document.getElementById('categories');
+      container.innerHTML = `<button type="button" class="cat-chip active" data-cat="all">الكل</button>`;
+      [...cats].sort().forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cat-chip';
+        b.dataset.cat = c;
+        b.textContent = c;
+        container.appendChild(b);
+      });
+      container.querySelectorAll('.cat-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          container.querySelectorAll('.cat-chip').forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          const cat = chip.dataset.cat;
+          renderProducts(cat === 'all' ? allProducts : allProducts.filter(p => p.category === cat));
+        });
+      });
+    }
+
+    async function load() {
+      const msg = document.getElementById('message');
+      try {
+        const snap = await getDocs(query(collection(db, 'products'), where('active', '==', true)));
+        allProducts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        allProducts.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        buildCategories(allProducts);
+        renderProducts(allProducts);
+      } catch (e) {
+        console.error(e);
+        msg.textContent = 'تعذر تحميل المنتجات. تحقق من الاتصال وإعدادات Firebase.';
+        msg.className = 'notice error';
+        msg.classList.remove('hidden');
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
