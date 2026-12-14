@@ -226,8 +226,10 @@
             <input type="url" id="editImageUrlInput" placeholder="الصق رابط الصورة https://...">
             <button type="button" class="btn secondary" id="editImageUrlBtn" style="padding:8px 12px">إضافة</button>
           </div>
-          <div class="img-previews" id="editImagePreview"></div>
-          <p class="muted" id="editImageStatus"></p>
+          <textarea id="editImageUrlsBulk" rows="3" placeholder="الصق عدة روابط صور هنا، كل رابط في سطر مستقل"></textarea>
+            <button type="button" class="btn secondary" id="editImageUrlsBulkBtn" style="margin-top:8px">إضافة جميع الروابط</button>
+            <div class="img-previews" id="editImagePreview"></div>
+            <p class="muted" id="editImageStatus">يمكنك إضافة حتى 20 صورة. الرابط الأول هو الصورة الرئيسية.</p>
         </div>
         <label>المقاسات<input name="sizes"></label>
         <div class="color-picker-block">
@@ -626,7 +628,7 @@
 
     let addImages = [];
     let editImages = [];
-    const MAX_IMAGES = 8;
+    const MAX_IMAGES = 20;
 
     function renderImageList(containerId, list, which) {
       const el = document.getElementById(containerId);
@@ -666,6 +668,37 @@
       if (status) status.textContent = '';
       renderImageList(previewId, list, which);
     }
+
+    function addBulkImageUrls(textareaId, statusId, list, previewId, which) {
+      const area = document.getElementById(textareaId);
+      const status = document.getElementById(statusId);
+      const urls = (area.value || '').split(/[\\n\\r,;]+/).map(v => v.trim()).filter(Boolean);
+      if (!urls.length) {
+        if (status) status.textContent = 'الصق رابط صورة واحداً على الأقل، كل رابط في سطر.';
+        return;
+      }
+      let added = 0, invalid = 0, duplicates = 0;
+      for (const url of urls) {
+        if (!/^https?:\\/\\//i.test(url)) { invalid++; continue; }
+        if (list.includes(url)) { duplicates++; continue; }
+        if (list.length >= MAX_IMAGES) break;
+        list.push(url);
+        added++;
+      }
+      area.value = '';
+      if (status) status.textContent = `تمت إضافة ${added} صورة` +
+        (invalid ? `، روابط غير صالحة: ${invalid}` : '') +
+        (duplicates ? `، مكررة: ${duplicates}` : '') +
+        (list.length >= MAX_IMAGES ? `، وصلت للحد الأقصى (${MAX_IMAGES})` : '');
+      renderImageList(previewId, list, which);
+    }
+
+    document.getElementById('addImageUrlsBulkBtn')?.addEventListener('click', () => {
+      addBulkImageUrls('addImageUrlsBulk', 'addImageStatus', addImages, 'addImagePreview', 'add');
+    });
+    document.getElementById('editImageUrlsBulkBtn')?.addEventListener('click', () => {
+      addBulkImageUrls('editImageUrlsBulk', 'editImageStatus', editImages, 'editImagePreview', 'edit');
+    });
 
     document.getElementById('addImageUrlBtn')?.addEventListener('click', () => {
       addImageUrl('addImageUrlInput', 'addImageStatus', addImages, 'addImagePreview', 'add');
