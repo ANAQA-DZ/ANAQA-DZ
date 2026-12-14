@@ -283,7 +283,7 @@
       }
       try {
         const uSnap = await getDoc(doc(db, 'users', user.uid));
-        if (!uSnap.exists() || uSnap.data().role !== 'admin' || !uSnap.data().active) {
+        if (!uSnap.exists() || uSnap.data().role !== 'admin' || uSnap.data().active === false) {
           await signOut(auth);
           document.getElementById('loginMsg').textContent = 'هذا الحساب ليس مديراً نشطاً.';
           document.getElementById('loginMsg').className = 'notice error';
@@ -319,9 +319,31 @@
       msg.textContent = '';
       try {
         const fd = new FormData(e.target);
-        await signInWithEmailAndPassword(auth, fd.get('email'), fd.get('password'));
+        const email = String(fd.get('email') || '').trim();
+        const password = String(fd.get('password') || '');
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        const profileSnap = await getDoc(doc(db, 'users', credential.user.uid));
+        if (!profileSnap.exists()) {
+          await signOut(auth);
+          throw new Error('تم تسجيل الدخول إلى Firebase، لكن ملف المدير غير موجود في users.');
+        }
+        const profile = profileSnap.data();
+        if (profile.role !== 'admin') {
+          await signOut(auth);
+          throw new Error('هذا الحساب ليس حساب مدير.');
+        }
+        if (profile.active === false) {
+          await signOut(auth);
+          throw new Error('حساب المدير موقوف.');
+        }
+        // تأكيد عرض لوحة التحكم بعد نجاح المصادقة والتحقق من الصلاحية.
+        currentUser = credential.user;
+        document.getElementById('adminName').textContent = credential.user.email || 'المدير';
+        showDashboard();
+        await refreshAll();
       } catch (err) {
-        msg.textContent = 'فشل الدخول: ' + (err.code || err.message);
+        console.error('Admin login error:', err);
+        msg.textContent = 'تعذر الدخول: ' + (err.code || err.message || 'خطأ غير معروف');
         msg.className = 'notice error';
       } finally {
         setLoading(btn, false);
