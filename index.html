@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ANAQA-DZ | أناقة جزائرية</title>
+  <meta name="description" content="أناقة جزائرية — متجر أزياء فاخرة. توصيل سريع لـ 58 ولاية · الدفع عند الاستلام.">
+  <link rel="icon" href="assets/anaqa-logo.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <nav class="nav-links">
+        <a href="login.html">دخول المورد</a>
+        <a href="admin.html">دخول الإدارة</a>
+      </nav>
+      <a class="brand" href="index.html">
+        <div class="brand-text">
+          <strong>ANAQA-DZ</strong>
+          <span>أناقة جزائرية</span>
+        </div>
+        <img src="assets/anaqa-logo.png" alt="ANAQA-DZ">
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>أناقة <span class="gold">جزائرية</span> تليق بك</h1>
+      <p>تشكيلة مختارة من الأزياء الفاخرة — توصيل سريع لـ 58 ولاية · الدفع عند الاستلام · معاينة قبل الدفع</p>
+      <div class="hero-badges">
+        <span class="hero-badge">الدفع عند الاستلام 💵</span>
+        <span class="hero-badge">توصيل لكل الولايات 🚚</span>
+        <span class="hero-badge">ضمان الجودة 🛡️</span>
+      </div>
+    </section>
+
+    <section class="products-section">
+      <div class="section-title">
+        <h2>منتجاتنا <span class="gold">المميزة</span></h2>
+        <span class="count" id="count">جارٍ التحميل…</span>
+      </div>
+
+      <div class="search-bar">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input type="search" id="searchInput" placeholder="ابحث عن فستان، طقم، معطف..." autocomplete="off" enterkeyhint="search">
+        <button type="button" id="searchClear" class="search-clear hidden" aria-label="مسح">×</button>
+      </div>
+
+      <div class="cat-circles" id="categories" role="tablist" aria-label="التصنيفات">
+        <button type="button" class="cat-circle active" data-cat="all">
+          <span class="cat-icon">✦</span>
+          <span class="cat-label">الكل</span>
+        </button>
+      </div>
+
+      <div id="products" class="grid"></div>
+      <div id="message" class="notice hidden"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <img src="assets/anaqa-logo.png" alt="">
+    <div>ANAQA-DZ · أناقة جزائرية</div>
+    <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
+      <a href="login.html" class="btn secondary" style="padding:8px 16px;font-size:0.85rem">دخول المورد / العامل</a>
+      <a href="admin.html" class="btn secondary" style="padding:8px 16px;font-size:0.85rem">دخول الإدارة</a>
+    </div>
+    <div class="muted" style="margin-top:10px;">© 2026 جميع الحقوق محفوظة</div>
+  </footer>
+
+  <script type="module">
+    import { db } from './js/firebase-config.js';
+    import { collection, getDocs, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import { esc, formatPrice } from './js/utils.js';
+
+    let allProducts = [];
+    let activeCat = 'all';
+    let searchQuery = '';
+
+    const CAT_ICONS = {
+      'الكل': '✦',
+      'فساتين': '👗',
+      'فستان': '👗',
+      'طقم': '✨',
+      'أطقم': '✨',
+      'معاطف': '🧥',
+      'معطف': '🧥',
+      'قفاطين': '🧕',
+      'قفطان': '🧕',
+      'عبايات': '🧕',
+      'عباية': '🧕',
+      'قمصان': '👔',
+      'جينز': '👖',
+      'بناطيل': '👖',
+      'أحذية': '👠',
+      'حقائب': '👜',
+      'إكسسوارات': '💍',
+      'بيجامات': '🌙',
+      'رجالي': '🧍',
+      'نسائي': '💃',
+      'أطفال': '🧒'
+    };
+
+    function catIcon(name) {
+      if (CAT_ICONS[name]) return CAT_ICONS[name];
+      const key = Object.keys(CAT_ICONS).find(k => name.includes(k) || k.includes(name));
+      return key ? CAT_ICONS[key] : '🛍️';
+    }
+
+    function priceBlock(p) {
+      const price = Number(p.price) || 0;
+      const old = p.oldPrice != null ? Number(p.oldPrice) : null;
+      if (old && old > price) {
+        const disc = Math.round((1 - price / old) * 100);
+        return `<div class="price-row">
+          <span class="price">${formatPrice(price)}</span>
+          <span class="price-old">${formatPrice(old)}</span>
+          <span class="discount-badge">-${disc}%</span>
+        </div>`;
+      }
+      return `<div class="price-row"><span class="price">${formatPrice(price)}</span></div>`;
+    }
+
+    function filteredList() {
+      let list = allProducts;
+      if (activeCat !== 'all') {
+        list = list.filter(p => p.category === activeCat);
+      }
+      const q = searchQuery.trim().toLowerCase();
+      if (q) {
+        list = list.filter(p => {
+          const hay = [p.name, p.category, p.description, ...(p.colors || []), ...(p.sizes || [])]
+            .filter(Boolean).join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+      }
+      return list;
+    }
+
+    function applyFilters() {
+      renderProducts(filteredList());
+    }
+
+    function renderProducts(list) {
+      const box = document.getElementById('products');
+      const msg = document.getElementById('message');
+      if (!list.length) {
+        box.innerHTML = '';
+        msg.textContent = searchQuery || activeCat !== 'all'
+          ? 'لا توجد نتائج مطابقة لبحثك.'
+          : 'لا توجد منتجات منشورة حالياً.';
+        msg.className = 'notice';
+        msg.classList.remove('hidden');
+        document.getElementById('count').textContent = '0 منتج';
+        return;
+      }
+      msg.classList.add('hidden');
+      document.getElementById('count').textContent = list.length + ' منتج';
+      box.innerHTML = list.map(p => {
+        const isNew = p.createdAt?.seconds && (Date.now() / 1000 - p.createdAt.seconds) < 14 * 86400;
+        const stock = Number(p.stock);
+        const lowStock = Number.isFinite(stock) && stock > 0 && stock <= 5;
+        const badges = [
+          isNew ? '<span class="badge-pill new">جديد</span>' : '',
+          lowStock ? `<span class="badge-pill low">آخر ${stock}</span>` : ''
+        ].join('');
+        return `
+        <article class="product-card">
+          <a href="product.html?id=${encodeURIComponent(p.id)}" class="img-wrap">
+            ${badges ? `<div class="card-badges">${badges}</div>` : ''}
+            <img src="${esc(p.imageUrl || 'https://placehold.co/600x800/eef0f4/8b6914?text=ANAQA-DZ')}"
+                 alt="${esc(p.name)}" loading="lazy"
+                 onerror="this.src='https://placehold.co/600x800/eef0f4/8b6914?text=ANAQA-DZ'">
+          </a>
+          <div class="body">
+            <h3>${esc(p.name)}</h3>
+            ${priceBlock(p)}
+            <a class="btn" href="product.html?id=${encodeURIComponent(p.id)}">اطلب الآن</a>
+          </div>
+        </article>`;
+      }).join('');
+    }
+
+    function buildCategories(products) {
+      const cats = new Set();
+      products.forEach(p => { if (p.category) cats.add(p.category); });
+      const container = document.getElementById('categories');
+      container.innerHTML = `
+        <button type="button" class="cat-circle active" data-cat="all">
+          <span class="cat-icon">✦</span>
+          <span class="cat-label">الكل</span>
+        </button>`;
+      [...cats].sort().forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cat-circle';
+        b.dataset.cat = c;
+        b.innerHTML = `<span class="cat-icon">${catIcon(c)}</span><span class="cat-label">${esc(c)}</span>`;
+        container.appendChild(b);
+      });
+      container.querySelectorAll('.cat-circle').forEach(chip => {
+        chip.addEventListener('click', () => {
+          container.querySelectorAll('.cat-circle').forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          activeCat = chip.dataset.cat;
+          applyFilters();
+        });
+      });
+    }
+
+    const searchInput = document.getElementById('searchInput');
+    const searchClear = document.getElementById('searchClear');
+    searchInput.addEventListener('input', () => {
+      searchQuery = searchInput.value || '';
+      searchClear.classList.toggle('hidden', !searchQuery);
+      applyFilters();
+    });
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      searchQuery = '';
+      searchClear.classList.add('hidden');
+      applyFilters();
+      searchInput.focus();
+    });
+
+    async function load() {
+      const msg = document.getElementById('message');
+      try {
+        const snap = await getDocs(query(collection(db, 'products'), where('active', '==', true)));
+        allProducts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        allProducts.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        buildCategories(allProducts);
+        applyFilters();
+      } catch (e) {
+        console.error(e);
+        msg.textContent = 'تعذر تحميل المنتجات. تحقق من الاتصال وإعدادات Firebase.';
+        msg.className = 'notice error';
+        msg.classList.remove('hidden');
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
