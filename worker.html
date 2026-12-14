@@ -193,8 +193,9 @@
         (o.orderNumber || '').toLowerCase().includes(q)
       );
 
-      // Allowed status transitions for supplier/worker
-      const allowed = ['pending', 'confirmed', 'preparing', 'shipped', 'delivered'];
+      // Suppliers/workers may change any normal status (including cancelled)
+      // until the order is marked delivered. Delivered is permanently locked here.
+      const allowed = ['pending', 'confirmed', 'preparing', 'shipped', 'cancelled', 'delivered'];
 
       document.getElementById('ordersTable').innerHTML = list.map(o => {
         const st = ORDER_STATUSES[o.status] || { ar: o.status, color: '#999' };
@@ -209,12 +210,13 @@
           <td>${formatPrice(o.totalPrice)}</td>
           <td><span class="badge" style="background:${st.color}">${st.ar}</span></td>
           <td>
-            <select data-id="${o.id}" style="padding:4px 8px;border-radius:6px;max-width:130px">
+            <select data-id="${o.id}" ${o.status === 'delivered' ? 'disabled title="تم قفل الطلب بعد التسليم"' : ''} style="padding:4px 8px;border-radius:6px;max-width:130px;${o.status === 'delivered' ? 'opacity:.7;cursor:not-allowed' : ''}">
               ${allowed.map(k => {
                 const v = ORDER_STATUSES[k];
                 return `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v.ar}</option>`;
               }).join('')}
             </select>
+            ${o.status === 'delivered' ? '<small style="display:block;color:#059669;margin-top:4px">🔒 مقفل — المدير فقط يمكنه التعديل</small>' : ''}
           </td>
         </tr>`;
       }).join('') || '<tr><td colspan="10">لا توجد طلبات</td></tr>';
@@ -226,16 +228,45 @@
     document.getElementById('ordersTable').addEventListener('change', async (e) => {
       const id = e.target.dataset.id;
       if (!id) return;
-      const status = e.target.value;
+      const select = e.target;
+      const status = select.value;
+      const cachedOrder = myOrders.find(x => x.id === id);
+      const previousStatus = cachedOrder?.status;
+
+      // A delivered order cannot be changed by a supplier/worker, even after refresh.
+      if (previousStatus === 'delivered') {
+        showToast('هذا الطلب تم تسليمه وقُفلت حالته. المدير فقط يمكنه تعديلها.', 'error');
+        renderOrders();
+        return;
+      }
+      if (!['pending', 'confirmed', 'preparing', 'shipped', 'cancelled', 'delivered'].includes(status)) {
+        showToast('حالة الطلب غير صالحة', 'error');
+        renderOrders();
+        return;
+      }
+
+      select.disabled = true;
       try {
-        await updateDoc(doc(db, 'orders', id), { status, updatedAt: serverTimestamp() });
-        const o = myOrders.find(x => x.id === id);
-        if (o) o.status = status;
+        // Re-read from Firestore to avoid relying only on the locally cached order.
+        const orderRef = doc(db, 'orders', id);
+        const freshSnap = await getDoc(orderRef);
+        if (!freshSnap.exists()) throw new Error('الطلب غير موجود');
+        if (freshSnap.data().status === 'delivered') {
+          if (cachedOrder) cachedOrder.status = 'delivered';
+          showToast('تم قفل هذا الطلب بعد التسليم. المدير فقط يمكنه تعديل الحالة.', 'error');
+          renderOrders();
+          return;
+        }
+
+        await updateDoc(orderRef, { status, updatedAt: serverTimestamp() });
+        if (cachedOrder) cachedOrder.status = status;
         updateCounters();
         renderOrders();
-        showToast('تم تحديث الحالة', 'success');
+        showToast(status === 'delivered' ? 'تم التسليم وقُفلت الحالة نهائياً' : 'تم تحديث الحالة', 'success');
       } catch (err) {
-        showToast('فشل التحديث: ' + err.message, 'error');
+        console.error(err);
+        showToast('فشل التحديث: ' + (err.message || 'تحقق من صلاحيات Firebase'), 'error');
+        renderOrders();
       }
     });
 
