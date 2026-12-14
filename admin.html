@@ -701,7 +701,7 @@
       }
       let added = 0, invalid = 0, duplicates = 0;
       for (const url of urls) {
-        if (!/^https?:\\/\\//i.test(url)) { invalid++; continue; }
+        if (!/^https?:\/\//i.test(url)) { invalid++; continue; }
         if (list.includes(url)) { duplicates++; continue; }
         if (list.length >= MAX_IMAGES) break;
         list.push(url);
