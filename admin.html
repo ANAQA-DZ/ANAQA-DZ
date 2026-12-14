@@ -1127,13 +1127,17 @@
   .actions { margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
   .btn { background: linear-gradient(135deg, #c9a84c, #a8892e); color: #141a24; border: none; padding: 10px 18px; border-radius: 10px; font-weight: 800; font-family: inherit; cursor: pointer; }
   .btn.sec { background: #fff; border: 1px solid #e8ecf2; }
+
+  #reportContent { background:#fff; padding: 2px; }
 </style>
 </head>
 <body>
   <div class="actions no-print">
     <button class="btn" onclick="window.print()">حفظ / طباعة PDF</button>
+    <button class="btn sec" onclick="saveReportPNG()">حفظ كصورة PNG</button>
     <button class="btn sec" onclick="window.close()">إغلاق</button>
   </div>
+  <div id="reportContent">
   <div class="header">
     <div class="brand">
       <img src="${logoUrl}" alt="ANAQA-DZ" onerror="this.style.display='none'">
@@ -1162,6 +1166,30 @@
     <tbody>${rowsHtml}</tbody>
   </table>
   <div class="footer">ANAQA-DZ · تقرير تلقائي · ${esc(dateStr)}</div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+async function saveReportPNG() {
+  const btn = document.querySelector('.actions button[onclick="saveReportPNG()"]');
+  const oldText = btn ? btn.textContent : '';
+  try {
+    if (!window.html2canvas) throw new Error('تعذر تحميل أداة إنشاء الصورة. تحقق من اتصال الإنترنت ثم أعد المحاولة.');
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ تجهيز الصورة...'; }
+    const target = document.getElementById('reportContent');
+    await document.fonts.ready;
+    const canvas = await html2canvas(target, {scale: 2, useCORS: true, allowTaint: false, backgroundColor: '#ffffff', logging: false, windowWidth: Math.max(document.documentElement.scrollWidth, target.scrollWidth)});
+    const link = document.createElement('a');
+    link.download = 'ANAQA-DZ-report-' + new Date().toISOString().slice(0,10) + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch (err) {
+    alert('لم نتمكن من إنشاء الصورة: ' + (err.message || err) + '\nيمكنك استخدام خيار حفظ / طباعة PDF.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldText; }
+  }
+}
+</script>
 </body>
 </html>`;
 
