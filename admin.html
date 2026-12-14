@@ -117,7 +117,7 @@
       <!-- SUPPLIERS -->
       <section id="view-suppliers" class="view hidden">
         <div class="section-title"><h1>الموردون</h1></div>
-        <div id="suppliersList" class="grid"></div>
+        <div id="suppliersList" class="supplier-list"></div>
         <button class="fab" id="addSupplierFab" title="إضافة مورد">+</button>
       </section>
 
@@ -130,7 +130,15 @@
             <label>الوصف<textarea name="description" maxlength="500"></textarea></label>
             <label>التصنيف<input name="category" maxlength="60" placeholder="فساتين، عبايات، إكسسوارات…"></label>
             <label>السعر بالدينار *<input name="price" type="number" min="1" step="1" required></label>
-            <label>رابط الصورة الرئيسية<input name="imageUrl" type="url" placeholder="https://..."></label>
+            <div class="img-manager">
+              <div class="pd-section-label" style="margin:0 0 8px">صور المنتج (روابط فقط)</div>
+              <div class="color-custom-row">
+                <input type="url" id="addImageUrlInput" placeholder="الصق رابط الصورة https://...">
+                <button type="button" class="btn secondary" id="addImageUrlBtn" style="padding:8px 12px">إضافة</button>
+              </div>
+              <div class="img-previews" id="addImagePreview"></div>
+              <p class="muted" id="addImageStatus"></p>
+            </div>
             <label>المقاسات (مفصولة بفاصلة)<input name="sizes" placeholder="S, M, L, XL"></label>
             <div class="color-picker-block">
               <div class="pd-section-label" style="margin:0 0 8px">الألوان المتاحة</div>
@@ -212,7 +220,15 @@
         <label>الوصف<textarea name="description"></textarea></label>
         <label>التصنيف<input name="category"></label>
         <label>السعر *<input name="price" type="number" min="1" required></label>
-        <label>رابط الصورة<input name="imageUrl" type="url"></label>
+        <div class="img-manager">
+          <div class="pd-section-label" style="margin:0 0 8px">صور المنتج (روابط فقط)</div>
+          <div class="color-custom-row">
+            <input type="url" id="editImageUrlInput" placeholder="الصق رابط الصورة https://...">
+            <button type="button" class="btn secondary" id="editImageUrlBtn" style="padding:8px 12px">إضافة</button>
+          </div>
+          <div class="img-previews" id="editImagePreview"></div>
+          <p class="muted" id="editImageStatus"></p>
+        </div>
         <label>المقاسات<input name="sizes"></label>
         <div class="color-picker-block">
           <div class="pd-section-label" style="margin:0 0 8px">الألوان المتاحة</div>
@@ -453,12 +469,15 @@
       form.description.value = p.description || '';
       form.category.value = p.category || '';
       form.price.value = p.price || '';
-      form.imageUrl.value = p.imageUrl || '';
       form.sizes.value = Array.isArray(p.sizes) ? p.sizes.join(', ') : (p.sizes || '');
       form.stock.value = p.stock != null ? p.stock : 0;
       form.active.checked = !!p.active;
       editColors = normalizeColorList(p.colors);
       refreshEditColors();
+      editImages = [];
+      if (Array.isArray(p.images)) p.images.forEach(u => { if (u) editImages.push(u); });
+      if (p.imageUrl && !editImages.includes(p.imageUrl)) editImages.unshift(p.imageUrl);
+      renderImageList('editImagePreview', editImages, 'edit');
       document.getElementById('editProductModal').classList.add('open');
     }
     document.getElementById('closeEditProduct').addEventListener('click', () => {
@@ -473,7 +492,8 @@
         description: String(fd.get('description') || '').trim(),
         category: String(fd.get('category') || '').trim() || null,
         price: Math.round(Number(fd.get('price'))),
-        imageUrl: String(fd.get('imageUrl') || '').trim() || null,
+        imageUrl: editImages[0] || null,
+        images: editImages.slice(),
         sizes: String(fd.get('sizes') || '').split(/[,،;؛]+/).map(s => s.trim()).filter(Boolean),
         colors: editColors.map(c => ({ name: c.name, hex: c.hex })),
         stock: Number(fd.get('stock')) || 0,
@@ -604,6 +624,57 @@
     // init presets once DOM ready (script is at end)
     refreshAddColors();
 
+    let addImages = [];
+    let editImages = [];
+    const MAX_IMAGES = 8;
+
+    function renderImageList(containerId, list, which) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (!list.length) {
+        el.innerHTML = '<span class="muted" style="font-size:0.85rem">لا توجد صور بعد</span>';
+        return;
+      }
+      el.innerHTML = list.map((url, i) => `
+        <div class="img-thumb">
+          <img src="${esc(url)}" alt="">
+          <button type="button" data-rm="${i}" data-which="${which}">×</button>
+        </div>`).join('');
+      el.querySelectorAll('button[data-rm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const arr = btn.dataset.which === 'edit' ? editImages : addImages;
+          arr.splice(Number(btn.dataset.rm), 1);
+          renderImageList(containerId, arr, which);
+        });
+      });
+    }
+
+    function addImageUrl(inputId, statusId, list, previewId, which) {
+      const input = document.getElementById(inputId);
+      const status = document.getElementById(statusId);
+      const url = (input.value || '').trim();
+      if (!/^https?:\/\//i.test(url)) {
+        if (status) status.textContent = 'الصق رابطاً يبدأ بـ http أو https';
+        return;
+      }
+      if (list.length >= MAX_IMAGES) {
+        if (status) status.textContent = 'الحد الأقصى ' + MAX_IMAGES + ' صور';
+        return;
+      }
+      if (!list.includes(url)) list.push(url);
+      input.value = '';
+      if (status) status.textContent = '';
+      renderImageList(previewId, list, which);
+    }
+
+    document.getElementById('addImageUrlBtn')?.addEventListener('click', () => {
+      addImageUrl('addImageUrlInput', 'addImageStatus', addImages, 'addImagePreview', 'add');
+    });
+    document.getElementById('editImageUrlBtn')?.addEventListener('click', () => {
+      addImageUrl('editImageUrlInput', 'editImageStatus', editImages, 'editImagePreview', 'edit');
+    });
+    renderImageList('addImagePreview', addImages, 'add');
+
     // ---------- Add Product ----------
     function fillSupplierSelect() {
       const sel = document.getElementById('supplierSelect');
@@ -626,7 +697,8 @@
           description: String(fd.get('description') || '').trim(),
           category: String(fd.get('category') || '').trim() || null,
           price: Math.round(Number(fd.get('price'))),
-          imageUrl: String(fd.get('imageUrl') || '').trim() || null,
+          imageUrl: addImages[0] || null,
+          images: addImages.slice(),
           sizes: String(fd.get('sizes') || '').split(/[,،;؛]+/).map(s => s.trim()).filter(Boolean),
           colors: addColors.map(c => ({ name: c.name, hex: c.hex })),
           stock: Number(fd.get('stock')) || 0,
@@ -642,6 +714,8 @@
         e.target.active.checked = true;
         addColors = [];
         refreshAddColors();
+        addImages = [];
+        renderImageList('addImagePreview', addImages, 'add');
         await loadProducts();
         renderProductsTable();
         renderStats();
@@ -745,6 +819,7 @@
               <button class="btn ${s.active !== false ? 'danger' : ''}" data-toggle-supplier="${s.id || s.uid}">
                 ${s.active !== false ? 'إيقاف' : 'تفعيل'}
               </button>
+              <button class="btn danger" data-delete-supplier="${s.id || s.uid}">حذف</button>
             </div>
           </div>
         </div>
@@ -754,7 +829,8 @@
     document.getElementById('suppliersList').addEventListener('click', async (e) => {
       const viewId = e.target.dataset.viewSupplier;
       const editId = e.target.dataset.editSupplier;
-      const toggleId = e.target.dataset.toggleSupplier;
+      const toggleId = e.target.closest('[data-toggle-supplier]')?.dataset.toggleSupplier;
+      const deleteId = e.target.closest('[data-delete-supplier]')?.dataset.deleteSupplier;
 
       if (viewId) {
         currentSupplierId = viewId;
@@ -788,6 +864,20 @@
           showToast(newActive ? 'تم تفعيل المورد' : 'تم إيقاف المورد', 'success');
         } catch (err) {
           showToast('فشل: ' + err.message, 'error');
+        }
+      }
+      if (deleteId) {
+        const s = allSuppliers.find(x => x.id === deleteId || x.uid === deleteId);
+        if (!confirm('حذف المورد «' + (s?.name || '') + '»؟ حساب الدخول في Firebase Auth يبقى حتى تحذفه يدوياً من Console.')) return;
+        try {
+          await deleteDoc(doc(db, 'suppliers', deleteId));
+          try { await deleteDoc(doc(db, 'users', deleteId)); } catch (_) {}
+          allSuppliers = allSuppliers.filter(x => (x.id || x.uid) !== deleteId);
+          renderSuppliers();
+          fillSupplierSelect();
+          showToast('تم حذف المورد', 'success');
+        } catch (err) {
+          showToast('فشل الحذف: ' + err.message, 'error');
         }
       }
     });
