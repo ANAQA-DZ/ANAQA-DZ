@@ -285,13 +285,13 @@
       }).join('');
       const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>تقرير طلبات المورد — ANAQA-DZ</title>
       <style>
-      *{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;direction:rtl;color:#1a1f2a;background:#fff;padding:24px;margin:0}
+      *{box-sizing:border-box}html{overflow-x:auto}body{font-family:Tahoma,Arial,sans-serif;direction:rtl;color:#1a1f2a;background:#fff;padding:24px;margin:0;min-width:1160px}
       .actions{margin-bottom:16px;display:flex;gap:8px}.btn{background:linear-gradient(135deg,#c9a84c,#a8892e);color:#141a24;border:0;padding:10px 18px;border-radius:10px;font-weight:800;cursor:pointer}.sec{background:#fff;border:1px solid #e8ecf2}
       .header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:3px solid #c9a84c;padding-bottom:16px;margin-bottom:18px}.brand{display:flex;align-items:center;gap:12px}.brand img{width:56px;height:56px;border-radius:50%;border:2px solid #c9a84c}h1{font-size:22px;margin:0 0 5px}.brand p{color:#7c8493;font-size:13px;margin:0}.meta{text-align:left;font-size:13px;line-height:1.9}.meta strong{color:#a8892e}
-      .stats{display:flex;gap:12px;margin-bottom:18px}.stat{flex:1;background:#f7f8fb;border:1px solid #e8ecf2;border-radius:12px;padding:12px 14px}.l{font-size:12px;color:#7c8493}.v{font-size:18px;font-weight:800;margin-top:4px}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#141a24;color:#e8d48b;padding:9px 6px;text-align:right;white-space:nowrap}td{padding:8px 6px;border-bottom:1px solid #e8ecf2;text-align:right;vertical-align:top}tr:nth-child(even) td{background:#fafbfc}.footer{margin-top:22px;padding-top:12px;border-top:1px solid #e8ecf2;text-align:center;color:#8a92a3;font-size:11px}
+      .stats{display:flex;gap:12px;margin-bottom:18px}.stat{flex:1;background:#f7f8fb;border:1px solid #e8ecf2;border-radius:12px;padding:12px 14px}.l{font-size:12px;color:#7c8493}.v{font-size:18px;font-weight:800;margin-top:4px}table{width:100%;min-width:1100px;table-layout:auto;border-collapse:collapse;font-size:12px}th{background:#141a24;color:#e8d48b;padding:9px 6px;text-align:right;white-space:nowrap}td{padding:8px 6px;border-bottom:1px solid #e8ecf2;text-align:right;vertical-align:top}tr:nth-child(even) td{background:#fafbfc}.footer{margin-top:22px;padding-top:12px;border-top:1px solid #e8ecf2;text-align:center;color:#8a92a3;font-size:11px}
       @page{size:A4 landscape;margin:12mm}@media print{body{padding:0}.no-print{display:none!important}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
       
-  #reportContent { background:#fff; padding: 2px; }
+  #reportContent { background:#fff; padding:2px; width:1100px; min-width:1100px; }
 </style></head><body>
       <div class="actions no-print"><button class="btn" onclick="window.print()">حفظ / طباعة PDF</button>
     <button class="btn sec" onclick="saveReportPNG()">حفظ كصورة PNG</button><button class="btn sec" onclick="window.close()">إغلاق</button></div>
@@ -308,15 +308,36 @@ async function saveReportPNG() {
   const btn = document.querySelector('.actions button[onclick="saveReportPNG()"]');
   const oldText = btn ? btn.textContent : '';
   try {
-    if (!window.html2canvas) throw new Error('تعذر تحميل أداة إنشاء الصورة. تحقق من اتصال الإنترنت ثم أعد المحاولة.');
     if (btn) { btn.disabled = true; btn.textContent = 'جارٍ تجهيز الصورة...'; }
+    if (!window.html2canvas) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('تعذر تحميل أداة الصورة. تحقق من الإنترنت ثم أعد المحاولة.'));
+        document.head.appendChild(script);
+      });
+    }
     const target = document.getElementById('reportContent');
-    await document.fonts.ready;
-    const canvas = await html2canvas(target, {scale: 2, useCORS: true, allowTaint: false, backgroundColor: '#ffffff', logging: false, windowWidth: Math.max(document.documentElement.scrollWidth, target.scrollWidth)});
+    if (!target) throw new Error('لم يتم العثور على محتوى التقرير.');
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const width = Math.max(1100, target.scrollWidth, target.offsetWidth);
+    const height = Math.max(target.scrollHeight, target.offsetHeight);
+    const canvas = await html2canvas(target, {
+      scale: 2, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
+      logging: false, width, height, windowWidth: width, windowHeight: height,
+      scrollX: 0, scrollY: 0
+    });
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('تعذر تجهيز ملف الصورة.');
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
+    link.href = url;
     link.download = 'ANAQA-DZ-report-' + new Date().toISOString().slice(0,10) + '.png';
-    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
     link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   } catch (err) {
     alert('لم نتمكن من إنشاء الصورة: ' + (err.message || err) + '\nيمكنك استخدام خيار حفظ / طباعة PDF.');
   } finally {
