@@ -1136,7 +1136,7 @@
 <body>
   <div class="actions no-print">
     <button class="btn" onclick="window.print()">حفظ / طباعة PDF</button>
-    <button class="btn sec" onclick="saveReportPNG()">حفظ كصورة PNG</button>
+    <button class="btn sec" type="button" onclick="return window.saveReportPNG()">حفظ كصورة PNG</button>
     <button class="btn sec" onclick="window.close()">إغلاق</button>
   </div>
   <div id="reportContent">
@@ -1173,45 +1173,73 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
 <script>
 async function saveReportPNG() {
-  const btn = document.querySelector('.actions button[onclick="saveReportPNG()"]');
-  const oldText = btn ? btn.textContent : '';
+  var btn = document.querySelector('.actions button[onclick*="saveReportPNG"]');
+  var oldText = btn ? btn.textContent : '';
+  var previewUrl = null;
   try {
-    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ تجهيز الصورة...'; }
-    if (!window.html2canvas) {
-      await new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
-        script.onload = resolve;
-        script.onerror = () => reject(new Error('تعذر تحميل أداة الصورة. تحقق من الإنترنت ثم أعد المحاولة.'));
-        document.head.appendChild(script);
-      });
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ إنشاء الصورة...'; }
+    if (typeof window.html2canvas !== 'function') {
+      var sources = [
+        'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+        'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
+      ];
+      var loaded = false;
+      for (var i = 0; i < sources.length; i++) {
+        try {
+          await new Promise(function(resolve, reject) {
+            var s = document.createElement('script');
+            var timer = setTimeout(function(){ s.remove(); reject(new Error('انتهت مهلة تحميل مكتبة الصور')); }, 12000);
+            s.onload = function(){ clearTimeout(timer); resolve(); };
+            s.onerror = function(){ clearTimeout(timer); s.remove(); reject(new Error('تعذر تحميل المكتبة')); };
+            s.src = sources[i]; document.head.appendChild(s);
+          });
+          if (typeof window.html2canvas === 'function') { loaded = true; break; }
+        } catch (loadErr) {}
+      }
+      if (!loaded) throw new Error('تعذر تحميل مكتبة تحويل التقرير إلى صورة. تأكد من اتصال الإنترنت ثم أعد المحاولة.');
     }
-    const target = document.getElementById('reportContent');
+    var target = document.getElementById('reportContent');
     if (!target) throw new Error('لم يتم العثور على محتوى التقرير.');
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const width = Math.max(1100, target.scrollWidth, target.offsetWidth);
-    const height = Math.max(target.scrollHeight, target.offsetHeight);
-    const canvas = await html2canvas(target, {
+    var width = Math.ceil(Math.max(target.scrollWidth, target.offsetWidth, target.getBoundingClientRect().width));
+    var height = Math.ceil(Math.max(target.scrollHeight, target.offsetHeight, target.getBoundingClientRect().height));
+    var canvas = await window.html2canvas(target, {
       scale: 2, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
-      logging: false, width, height, windowWidth: width, windowHeight: height,
-      scrollX: 0, scrollY: 0
+      logging: false, width: width, height: height, windowWidth: width,
+      windowHeight: height, scrollX: 0, scrollY: 0
     });
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error('تعذر تجهيز ملف الصورة.');
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'ANAQA-DZ-report-' + new Date().toISOString().slice(0,10) + '.png';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    var blob = await new Promise(function(resolve, reject) {
+      if (!canvas.toBlob) { reject(new Error('المتصفح لا يدعم حفظ الصورة')); return; }
+      canvas.toBlob(function(value){ value ? resolve(value) : reject(new Error('فشل إنشاء ملف PNG')); }, 'image/png');
+    });
+    previewUrl = URL.createObjectURL(blob);
+    var modal = document.getElementById('pngPreviewModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'pngPreviewModal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.86);display:flex;align-items:center;justify-content:center;padding:12px;direction:rtl;';
+      modal.innerHTML = '<div style="background:#fff;border-radius:14px;padding:14px;width:96%;max-width:900px;max-height:95%;overflow:auto;text-align:center;color:#222"><h3 style="margin:4px 0 12px">تم إنشاء صورة التقرير</h3><img id="pngPreviewImage" alt="معاينة التقرير" style="display:block;max-width:100%;height:auto;max-height:65vh;object-fit:contain;margin:0 auto 14px;border:1px solid #ddd"><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a id="pngDownloadLink" style="background:#c9a84c;color:#111;padding:12px 18px;border-radius:9px;text-decoration:none;font-weight:bold">تنزيل الصورة PNG</a><a id="pngOpenLink" target="_blank" rel="noopener" style="background:#eee;color:#111;padding:12px 18px;border-radius:9px;text-decoration:none">فتح الصورة</a><button type="button" id="pngCloseButton" style="background:#fff;border:1px solid #bbb;padding:12px 18px;border-radius:9px">إغلاق</button></div><p style="font-size:12px;color:#666">إذا لم يبدأ التنزيل، اختر «فتح الصورة» ثم اضغط مطولاً عليها واختر تنزيل.</p></div>';
+      document.body.appendChild(modal);
+    }
+    modal.querySelector('#pngPreviewImage').src = previewUrl;
+    var filename = 'ANAQA-DZ-report-' + new Date().toISOString().slice(0,10) + '.png';
+    var dl = modal.querySelector('#pngDownloadLink'); dl.href = previewUrl; dl.download = filename;
+    modal.querySelector('#pngOpenLink').href = previewUrl;
+    modal.style.display = 'flex';
+    modal.querySelector('#pngCloseButton').onclick = function(){ modal.style.display = 'none'; };
+    modal.onclick = function(e){ if (e.target === modal) modal.style.display = 'none'; };
   } catch (err) {
-    alert('لم نتمكن من إنشاء الصورة: ' + (err.message || err) + '\nيمكنك استخدام خيار حفظ / طباعة PDF.');
+    var msg = 'تعذر إنشاء صورة التقرير: ' + (err && err.message ? err.message : err);
+    var box = document.getElementById('pngExportError');
+    if (!box) { box = document.createElement('div'); box.id='pngExportError'; box.style.cssText='position:fixed;z-index:2147483647;top:12px;left:12px;right:12px;background:#fff3f3;color:#8b1111;border:1px solid #d88;padding:14px;border-radius:10px;direction:rtl;font-weight:bold'; document.body.appendChild(box); }
+    box.textContent = msg;
+    setTimeout(function(){ if(box.parentNode) box.parentNode.removeChild(box); }, 9000);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = oldText; }
   }
 }
+window.saveReportPNG = saveReportPNG;
+
 <\/script>
 </body>
 </html>`;
