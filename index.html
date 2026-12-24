@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ANAQA-DZ | أناقة جزائرية</title>
-  <meta name="description" content="أناقة جزائرية — متجر أزياء فاخرة. توصيل سريع لـ 58 ولاية · الدفع عند الاستلام.">
+  <meta name="description" content="أناقة جزائرية — متجر أزياء فاخرة. توصيل سريع لـ 69 ولاية · الدفع عند الاستلام.">
   <link rel="icon" href="assets/anaqa-logo.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="store">
   <header class="site-header">
     <div class="header-inner">
-      <nav class="nav-links">
-        <a href="login.html">دخول المورد</a>
-        <a href="admin.html">دخول الإدارة</a>
-      </nav>
+      <button type="button" id="searchToggle" class="search-toggle" aria-label="بحث" aria-controls="searchBar" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button>
+      <button type="button" id="catToggle" class="search-toggle cat-toggle" aria-label="التصنيفات" aria-controls="categories" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+      <div class="cat-menu hidden" id="categories"></div>
       <a class="brand" href="index.html">
         <div class="brand-text">
           <strong>ANAQA-DZ</strong>
@@ -23,12 +23,22 @@
         <img src="assets/anaqa-logo.png" alt="ANAQA-DZ">
       </a>
     </div>
+
+      <div class="search-bar hidden" id="searchBar">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input type="search" id="searchInput" placeholder="ابحث عن فستان، طقم، معطف..." autocomplete="off" enterkeyhint="search">
+        <button type="button" id="searchClear" class="search-clear hidden" aria-label="مسح">×</button>
+      </div>
   </header>
 
   <main>
     <section class="hero">
       <h1>أناقة <span class="gold">جزائرية</span> تليق بك</h1>
-      <p>تشكيلة مختارة من الأزياء الفاخرة — توصيل سريع لـ 58 ولاية · الدفع عند الاستلام · معاينة قبل الدفع</p>
+      <p>تشكيلة مختارة من الأزياء الفاخرة — توصيل سريع لـ 69 ولاية · الدفع عند الاستلام · معاينة قبل الدفع</p>
+      <div class="sections" id="sections">
+        <button type="button" data-section="women" aria-pressed="false">نساء</button>
+        <button type="button" data-section="men" aria-pressed="false">رجال</button>
+      </div>
       <div class="hero-badges">
         <span class="hero-badge">الدفع عند الاستلام 💵</span>
         <span class="hero-badge">توصيل لكل الولايات 🚚</span>
@@ -38,21 +48,8 @@
 
     <section class="products-section">
       <div class="section-title">
-        <h2>منتجاتنا <span class="gold">المميزة</span></h2>
+        <h2 id="title">منتجاتنا المميزة</h2>
         <span class="count" id="count">جارٍ التحميل…</span>
-      </div>
-
-      <div class="search-bar">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input type="search" id="searchInput" placeholder="ابحث عن فستان، طقم، معطف..." autocomplete="off" enterkeyhint="search">
-        <button type="button" id="searchClear" class="search-clear hidden" aria-label="مسح">×</button>
-      </div>
-
-      <div class="cat-circles" id="categories" role="tablist" aria-label="التصنيفات">
-        <button type="button" class="cat-circle active" data-cat="all">
-          <span class="cat-icon">✦</span>
-          <span class="cat-label">الكل</span>
-        </button>
       </div>
 
       <div id="products" class="grid"></div>
@@ -63,10 +60,6 @@
   <footer class="site-footer">
     <img src="assets/anaqa-logo.png" alt="">
     <div>ANAQA-DZ · أناقة جزائرية</div>
-    <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
-      <a href="login.html" class="btn secondary" style="padding:8px 16px;font-size:0.85rem">دخول المورد / العامل</a>
-      <a href="admin.html" class="btn secondary" style="padding:8px 16px;font-size:0.85rem">دخول الإدارة</a>
-    </div>
     <div class="muted" style="margin-top:10px;">© 2026 جميع الحقوق محفوظة</div>
   </footer>
 
@@ -78,36 +71,7 @@
     let allProducts = [];
     let activeCat = 'all';
     let searchQuery = '';
-
-    const CAT_ICONS = {
-      'الكل': '✦',
-      'فساتين': '👗',
-      'فستان': '👗',
-      'طقم': '✨',
-      'أطقم': '✨',
-      'معاطف': '🧥',
-      'معطف': '🧥',
-      'قفاطين': '🧕',
-      'قفطان': '🧕',
-      'عبايات': '🧕',
-      'عباية': '🧕',
-      'قمصان': '👔',
-      'جينز': '👖',
-      'بناطيل': '👖',
-      'أحذية': '👠',
-      'حقائب': '👜',
-      'إكسسوارات': '💍',
-      'بيجامات': '🌙',
-      'رجالي': '🧍',
-      'نسائي': '💃',
-      'أطفال': '🧒'
-    };
-
-    function catIcon(name) {
-      if (CAT_ICONS[name]) return CAT_ICONS[name];
-      const key = Object.keys(CAT_ICONS).find(k => name.includes(k) || k.includes(name));
-      return key ? CAT_ICONS[key] : '🛍️';
-    }
+    let activeSection = '';
 
     function priceBlock(p) {
       const price = Number(p.price) || 0;
@@ -125,6 +89,7 @@
 
     function filteredList() {
       let list = allProducts;
+      if (activeSection) list = list.filter(p => p.section === activeSection);
       if (activeCat !== 'all') {
         list = list.filter(p => p.category === activeCat);
       }
@@ -140,6 +105,7 @@
     }
 
     function applyFilters() {
+      document.getElementById('title').textContent = activeCat === 'all' ? 'منتجاتنا المميزة' : activeCat;
       renderProducts(filteredList());
     }
 
@@ -148,7 +114,7 @@
       const msg = document.getElementById('message');
       if (!list.length) {
         box.innerHTML = '';
-        msg.textContent = searchQuery || activeCat !== 'all'
+        msg.textContent = searchQuery || activeCat !== 'all' || activeSection
           ? 'لا توجد نتائج مطابقة لبحثك.'
           : 'لا توجد منتجات منشورة حالياً.';
         msg.className = 'notice';
@@ -184,35 +150,51 @@
     }
 
     function buildCategories(products) {
-      const cats = new Set();
-      products.forEach(p => { if (p.category) cats.add(p.category); });
-      const container = document.getElementById('categories');
-      container.innerHTML = `
-        <button type="button" class="cat-circle active" data-cat="all">
-          <span class="cat-icon">✦</span>
-          <span class="cat-label">الكل</span>
-        </button>`;
-      [...cats].sort().forEach(c => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'cat-circle';
-        b.dataset.cat = c;
-        b.innerHTML = `<span class="cat-icon">${catIcon(c)}</span><span class="cat-label">${esc(c)}</span>`;
-        container.appendChild(b);
-      });
-      container.querySelectorAll('.cat-circle').forEach(chip => {
-        chip.addEventListener('click', () => {
-          container.querySelectorAll('.cat-circle').forEach(c => c.classList.remove('active'));
-          chip.classList.add('active');
-          activeCat = chip.dataset.cat;
-          applyFilters();
-        });
-      });
+      const cats = [...new Set(products.map(p => p.category).filter(Boolean))].sort();
+      catMenu.innerHTML = [['all', 'الكل'], ...cats.map(c => [c, c])]
+        .map(([v, label]) => `<button type="button" data-cat="${esc(v)}" aria-pressed="${v === activeCat}">${esc(label)}</button>`)
+        .join('');
     }
+
+    const catMenu = document.getElementById('categories');
+    const catToggle = document.getElementById('catToggle');
+    function setMenu(open) {
+      catMenu.classList.toggle('hidden', !open);
+      catToggle.setAttribute('aria-expanded', open);
+    }
+    catToggle.addEventListener('click', () => setMenu(catMenu.classList.contains('hidden')));
+    catMenu.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      activeCat = btn.dataset.cat;
+      catMenu.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn));
+      applyFilters();
+      setMenu(false);
+      document.querySelector('.products-section').scrollIntoView();
+    });
+    document.addEventListener('click', e => {
+      if (!catMenu.contains(e.target) && !catToggle.contains(e.target)) setMenu(false);
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
 
     const searchInput = document.getElementById('searchInput');
     const searchClear = document.getElementById('searchClear');
+    const searchBar = document.getElementById('searchBar');
+    const searchToggle = document.getElementById('searchToggle');
+    searchToggle.addEventListener('click', () => {
+      const open = !searchBar.classList.toggle('hidden');
+      searchToggle.setAttribute('aria-expanded', open);
+      if (open) {
+        searchInput.focus();
+      } else {
+        searchInput.value = searchQuery = '';
+        searchClear.classList.add('hidden');
+        applyFilters();
+      }
+    });
+    searchInput.addEventListener('keydown', e => { if (e.key === 'Escape') searchToggle.click(); });
     searchInput.addEventListener('input', () => {
+      document.querySelector('.products-section').scrollIntoView();
       searchQuery = searchInput.value || '';
       searchClear.classList.toggle('hidden', !searchQuery);
       applyFilters();
@@ -240,6 +222,16 @@
         msg.classList.remove('hidden');
       }
     }
+
+    const sectionButtons = document.querySelectorAll('#sections button');
+    sectionButtons.forEach(btn => btn.addEventListener('click', () => {
+      activeSection = activeSection === btn.dataset.section ? '' : btn.dataset.section;
+      sectionButtons.forEach(b => b.setAttribute('aria-pressed', b.dataset.section === activeSection));
+      activeCat = 'all';
+      buildCategories(allProducts.filter(p => !activeSection || p.section === activeSection));
+      applyFilters();
+      document.querySelector('.products-section').scrollIntoView();
+    }));
 
     load();
   </script>
